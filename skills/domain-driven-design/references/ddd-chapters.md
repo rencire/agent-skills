@@ -72,7 +72,7 @@ Three patterns for managing the lifecycle of domain objects:
 - **Factories**: encapsulate the complex logic of creating aggregates or
   entities. Callers should not need to know how an object is assembled.
 - **Repositories**: provide the illusion of an in-memory collection of
-  aggregates. One repository per aggregate root. Repositories abstract
+  aggregates. Organize access around aggregate roots. Repositories abstract
   persistence — the domain should not know about databases.
 
 ### Ch 7 — Using the Language: An Extended Example

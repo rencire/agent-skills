@@ -29,7 +29,7 @@ the domain, the stakeholders, and operational reality.
 - **Coupling**: modules depend on each other as little as possible
 - **Connascence**: what must change together when one thing changes — minimize its scope and strength
 - **Instability metric**: efferent coupling / (afferent + efferent) — higher is less stable
-- Stable modules should be depended upon; unstable modules should depend outward
+- Prefer source dependencies toward stable contracts. Dependency counts measure structural coupling; check actual change frequency separately.
 - Domain partitioning (by business capability) is more durable than technical partitioning (by layer)
 
 ## Architecture Quantum
@@ -51,15 +51,13 @@ boundaries:
 4. Choose the style that meets must-haves at the lowest structural cost
 5. Default to the simpler style unless there is clear evidence it cannot work
 
-**Distributed is not a default.** Distributed systems gain scalability and
-deployability but pay in operational complexity, network latency, partial
-failure, and data consistency. Choose distribution when independent
-deployability is a genuine top-tier requirement, not as a default or
-because it feels modern.
+**Distribution needs a reason.** Compare a concrete need for isolation,
+hardware placement, independent scaling or releases with the added network
+latency, partial failures, operational work and consistency costs.
 
 ## Style Trade-offs Summary
 
-- **Layered monolith**: low complexity, low deployability, poor scalability — start here
+- **Layered monolith**: simple deployment; layers scale and release together
 - **Modular monolith**: better domain isolation, still one deployment unit — grow here
 - **Service-based**: coarse-grained services, shared database — pragmatic distribution step
 - **Event-driven (broker)**: high decoupling, poor traceability — async workflows

@@ -26,7 +26,8 @@ summaries behind these heuristics.
 - A shallow module is one whose interface is nearly as complex as its implementation — it adds layers without hiding complexity
 - If the common case requires callers to know too much, the module is too shallow or leaking internals
 - Ask: if the next caller had a slightly different need, would this interface still serve them? (generality test)
-- Pass-through methods that only delegate are a signal the module is too thin
+- Review delegation for a concrete benefit such as preserving a public contract
+- Check imports separately from call order: infrastructure adapters can depend on policy-owned interfaces even when policy invokes them
 - Modules that are always used together often share hidden knowledge — consider merging
 
 ## Information Hiding
