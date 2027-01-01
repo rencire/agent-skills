@@ -139,9 +139,8 @@ are reacting against.
 Each service owns its own data store and is independently deployable. Optimizes
 for high deployability, scalability, and team autonomy. Pays a steep cost in
 operational complexity, distributed system problems (network latency, partial
-failure, data consistency), and service granularity decisions. Not a default
-choice — only appropriate when independent deployability is a genuine top-tier
-requirement.
+failure, data consistency), and service granularity decisions. Weigh those
+costs against the specific benefits of independent deployment and scaling.
 
 ## Ch 18 — Choosing the Appropriate Architecture Style
 

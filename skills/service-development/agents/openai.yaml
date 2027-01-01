@@ -1,0 +1,7 @@
+interface:
+  display_name: "Service Development"
+  short_description: "Reliable HTTP APIs, workers and event consumers"
+  default_prompt: "Use $service-development to trace one operation through success, retries and shutdown. Identify the highest-impact failure and suggest a focused verification test."
+
+policy:
+  allow_implicit_invocation: true

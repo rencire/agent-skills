@@ -46,9 +46,10 @@ heuristics.
 
 - A cluster of entities and value objects with a single **Aggregate Root**
 - External objects hold references only to the root, never to internal members
-- The aggregate is the consistency boundary — all invariants are enforced
-  within one aggregate in a single transaction
-- Keep aggregates small; large aggregates are a sign of missing boundaries
+- Identify what must remain true after each commit. Prefer a single aggregate
+  for closely related rules; justify transactions spanning roots with a
+  concrete atomicity requirement and test under concurrent writes.
+- Size aggregates by the state needed for those rules and the cost of contention
 - Reference other aggregates by identity, not by object reference
 
 ### Factories
@@ -59,10 +60,11 @@ heuristics.
 
 ### Repositories
 
-- One repository per aggregate root
+- Where useful, group persistence operations by aggregate root. Read-only
+  queries can return projections directly.
 - Provide the illusion of an in-memory collection; abstract all persistence
 - The domain layer should not know about databases, ORMs, or query languages
-- Repositories belong to the domain layer but are implemented in the infrastructure layer
+- Keep repository contracts near the domain or application code that consumes them and implementations in infrastructure
 
 ## Layered Architecture
 
@@ -142,7 +144,7 @@ duplicated, and hard to change.
   (`Money`, `Address`, `DateRange`)
 - Domain service names: verb phrases that describe the operation
   (`FundsTransferService`, `RouteCalculator`)
-- Repository names: `[AggregateName]Repository` — one per aggregate root
+- Repository names: `[AggregateName]Repository` when the aggregate needs one
 - Factory names: `[AggregateName]Factory` or a factory method on the root
 - Bounded context names: use the language the domain experts use for that area
   of the business

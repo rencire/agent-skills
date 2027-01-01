@@ -1,6 +1,6 @@
 ---
 name: software-architecture
-description: Use when designing, reviewing, or refactoring code architecture, especially large modules, unclear boundaries, dependency direction, or file splits. Turn architecture principles into small, behavior-preserving changes.
+description: Use when designing, reviewing, or refactoring code architecture, especially large modules, unclear boundaries, dependency direction, or file splits.
 ---
 
 # Software Architecture
@@ -24,19 +24,29 @@ the `system-architecture` skill instead.
 1. Identify the main source of complexity (change amplification, cognitive load, or unknown unknowns).
 2. Name the responsibility and the design decision the module should own.
 3. Pick the smallest coherent seam.
-4. Move behavior, not just helpers; keep dependencies one-way.
-5. Preserve behavior with tests or narrow checks before moving code.
-6. Stop if the split adds indirection without reducing complexity.
+4. Capture observable behavior with tests or narrow checks before moving code.
+5. Move the behavior and the knowledge it needs together. Re-run the checks.
+6. Keep the split if callers need less knowledge or changes stay more local.
+
+## Dependency Direction
+
+Distinguish runtime calls from source dependencies. Business policy may need
+to load data at runtime. Keep database libraries and row formats in the adapter.
+If the policy needs a lookup, it can accept a function or define a small
+interface that the adapter implements. Wire the two at application startup.
+
+For example, a pricing rule that needs only a tax rate can take the rate as
+an argument. Let the caller fetch it. Check that changing the SQL query leaves
+the pricing module untouched and that its tests run without a database.
 
 ## Heuristics
 
 - Large files are a signal, not a verdict.
-- If edits keep touching distant parts of one file, the module is too broad.
+- If edits touch distant parts of one file, check whether the same decision is scattered or several responsibilities are mixed.
 - If a helper needs lots of caller context, move the knowledge to the owner.
-- Prefer one-way dependencies from stable policy to volatile details.
 - Avoid `utils` and `misc` buckets unless they are genuinely generic.
-- Pass-through methods that only delegate are a sign the module is too shallow.
-- If two adjacent layers look the same, one of them is not pulling its weight.
+- Check what a pass-through layer protects before removing it. A compatibility
+  facade may keep callers stable even when its implementation is one line.
 
 ## Good Extraction Targets
 

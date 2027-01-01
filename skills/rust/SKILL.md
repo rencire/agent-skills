@@ -1,6 +1,6 @@
 ---
 name: rust
-description: Use when designing module structure, crate boundaries, or idiomatic APIs in a Rust codebase, bumping Cargo package versions, or keeping Rust and Nix package versions in sync.
+description: Use when designing or reviewing Rust crates, modules, ownership, traits, errors, async tasks or tests, choosing Cargo features and dependencies, checking toolchain compatibility, or synchronizing Cargo and Nix versions.
 ---
 
 # Rust
@@ -63,19 +63,23 @@ Verify the evaluated Nix package version matches the manifest.
 
 Avoid manually maintaining a duplicate version in Nix.
 
-## Default Lens
+## Toolchain and Dependencies
 
-- `main.rs` is wiring only: parse args, build the dependency graph, hand off to library code.
-- Separate the library crate (`lib.rs`) from the binary as early as useful — it enables testing without spawning a process.
-- Module boundaries should align with ownership boundaries: who creates it, who drops it, who mutates it.
-- Use visibility as a design tool, not just a compilation gate.
+- Check `edition`, `rust-version` (minimum supported Rust version, MSRV),
+  workspace inheritance, toolchain pins and CI. The edition alone does not
+  specify the project's MSRV. Test the declared minimum before adopting new
+  language features or raising dependency requirements.
+- Check existing crates and workspace dependencies first. Enable the features
+  the project needs. Cargo generally combines features requested by dependents;
+  `default-features = false` on one edge cannot guarantee defaults stay off.
+  Inspect unexpected features with `cargo tree -e features -i <crate>`.
 
 ## Crate vs Module Boundaries
 
 Split into separate **crates** when:
 - the code has an independently useful public API
 - build times justify parallel compilation
-- a boundary must be enforced at the type system level (orphan rules)
+- a separate dependency graph or compilation boundary enforces a useful constraint
 - the piece will be published separately or versioned independently
 
 Keep as **modules** within a crate when:
@@ -85,24 +89,31 @@ Keep as **modules** within a crate when:
 
 ## Module Layout Heuristics
 
-- `lib.rs` / `main.rs`: public API surface and wiring only — no business logic
-- Group by domain responsibility, not by type kind (avoid `models/`, `handlers/`, `utils/` as top-level buckets)
-- `pub(crate)` is the right default for internal sharing — reach for `pub` only when the item is part of the public API
-- `pub(super)` signals an implementation detail shared between sibling modules
-- Re-export from `lib.rs` to define the public API explicitly; do not let module paths leak into callers
+- A small binary can start in `main.rs`. Extract modules as responsibilities
+  diverge. Add `lib.rs` when other binaries or integration tests need to call
+  the logic directly.
+- Group code around the decisions and data it owns. Follow existing conventions
+  where they keep related changes together.
+- Start private. Use `pub(super)` for the parent and its descendants,
+  `pub(crate)` for crate-wide access, and `pub` on reachable paths for
+  external callers. Re-export selected items to keep public paths stable.
 
 ## Ownership-Aware API Design
 
 - Design for the common ownership pattern first: who creates the value, who uses it, who drops it
-- Prefer borrowing (`&T`, `&mut T`) over cloning at module boundaries — clones at boundaries signal a missing abstraction
-- If a function signature requires `Clone`, ask whether the caller should own the data or the module should
-- Use `Arc<T>` at concurrency boundaries, not as a default for sharing
+- Borrow for temporary access. Take ownership when storing data or moving it
+  into an independent task. Clone deliberately when callers need separate
+  values; check the cost of copying a buffer versus cloning a shared handle.
+- `Arc::clone` shares ownership of the same allocation. It provides no
+  synchronization for mutations of the underlying data.
 - Builder patterns are appropriate when constructing a value requires many optional fields; avoid when a struct literal is clear enough
 
 ## Trait-Based Abstraction
 
-- Introduce a trait when you have two or more concrete implementations that callers should not distinguish between
-- Avoid single-implementation traits — they add indirection without abstraction
+- Start with a concrete type. A trait can justify its cost with one implementation
+  when it lets policy define a narrow interface for an external dependency.
+  For example, a retry policy can accept a clock function for deterministic
+  tests; introduce a `Clock` trait if callers need several related operations.
 - `impl Trait` in return position hides implementation details; use it when the concrete type is an implementation choice
 - `dyn Trait` is appropriate when the concrete type is determined at runtime and the overhead is acceptable
 - Keep trait methods minimal: a trait with one or two methods is easier to implement and compose than a wide trait
@@ -110,8 +121,12 @@ Keep as **modules** within a crate when:
 ## Error Handling
 
 - Define error types at the module boundary, not inside individual functions
-- Use `thiserror` for library errors (stable, serializable error types)
-- Use `anyhow` for application-level error propagation where the caller only needs to display or log the error
+- Use typed errors when callers need to distinguish failures. `thiserror`
+  derives `std::error::Error` and `Display`. Serialization requires separate
+  support such as Serde. Map internal errors to explicit public codes and safe
+  messages before returning them over an API.
+- At application boundaries, add context with tools such as `anyhow` when
+  callers only need a diagnostic. Preserve the source for troubleshooting.
 - Avoid `unwrap` and `expect` outside of tests and `main` — handle or propagate
 - Design APIs so that fewer error states are possible (encode invariants in the type system)
 
@@ -126,25 +141,47 @@ Keep as **modules** within a crate when:
 
 Async introduces additional ownership and lifetime pressure at module boundaries.
 
-- Choose one async runtime (almost always `tokio`) at the binary level and do
-  not let the choice leak into library crates — library code should be
-  runtime-agnostic where possible
-- `async fn` in traits requires `async_trait` (pre-1.75) or the stabilized
-  RPITIT syntax (1.75+); prefer the stable syntax when the MSRV allows it
-- `Send` bounds propagate — if a future must cross thread boundaries, every
-  type it holds must be `Send`; design shared state with this in mind upfront
-- Prefer `Arc<Mutex<T>>` over `Rc<RefCell<T>>` at async module boundaries;
-  keep lock scope as narrow as possible and never hold a lock across an `.await`
-- Separate CPU-bound work from async tasks — offload blocking operations with
-  `tokio::task::spawn_blocking` rather than blocking inside an async fn
-- Module boundaries are a good place to encapsulate the async runtime details:
-  expose sync-friendly or `impl Future`-returning interfaces so callers are not
-  forced to adopt a specific runtime
+- Follow the project's runtime and dependency requirements. Document any
+  executor, timer or I/O runtime that library callers must provide.
+- Rust 1.75 stabilized native `async fn` in traits for static dispatch.
+  For a public API whose callers need a `Send` future, consider an explicit
+  `fn fetch(&self) -> impl Future<Output = Item> + Send`. Check captures and
+  values held across suspension points. A `Send` receiver alone is insufficient.
+- Neither signature gives a method dispatchable through `dyn Trait`. For
+  dynamic dispatch, use a dyn-compatible interface returning a boxed future
+  (for example `Pin<Box<dyn Future<Output = Item> + Send + '_>>`) or an
+  adapter such as `async-trait`. Consider allocation and dispatch costs.
+- For brief, low-contention access, scope a `std::sync::Mutex` guard so it
+  drops before `.await`. When exclusive access must span an await, an async
+  mutex such as `tokio::sync::Mutex` permits that. Check for deadlocks and
+  serialized I/O; a task owning the resource may be simpler.
+- Move blocking calls off executor threads. Bound CPU parallelism. A started
+  Tokio `spawn_blocking` closure keeps running even if its handle is aborted.
+
+### Cancellation and shutdown
+
+For a worker processing a queue, decide what happens if cancellation arrives
+after a write but before acknowledgement. A timeout can leave the write
+committed. Use an idempotency key or reconcile the result before retrying.
+On shutdown, stop accepting work, signal workers, and wait for tracked tasks
+up to a deadline. Define how unfinished work is recovered.
+
+## Tests and Diagnostics
+
+- Use unit tests for local invariants and `tests/` for public APIs or binary
+  behavior. Exercise errors, timeouts and cancellation with controlled inputs
+  or a test clock. Avoid tests that depend on wall-clock sleeps.
+- Run the repository's checks. Cover default features and supported variants
+  such as `cargo test --no-default-features`. Use `--all-features` only when
+  the combination is supported. Check formatting and Clippy per CI policy.
+- For concurrent operations, use structured events and spans (for example
+  `tracing`) with operation IDs, outcomes and latency. Skip sensitive inputs
+  and avoid holding a span's entered guard across `.await`.
 
 ## Practical Split Signals
 
-- `main.rs` contains business logic
+- Testing a rule requires launching the whole application
 - A module has more `pub` items than its callers actually use
-- Two modules share a private type by cloning it across the boundary
+- Two modules repeatedly copy large values because ownership is unclear
 - A module's `use` imports span three or more unrelated domains
 - A test requires constructing a complex internal type that is not part of the public API

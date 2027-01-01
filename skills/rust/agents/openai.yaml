@@ -1,7 +1,7 @@
 interface:
   display_name: "Rust"
-  short_description: "Idiomatic Rust module structure and ownership-aware API design"
-  default_prompt: "Use $rust to review the module layout, crate boundaries, and ownership patterns and propose the smallest idiomatic improvement."
+  short_description: "Rust API design, async reliability, testing and Cargo workflows"
+  default_prompt: "Use $rust to review the requested change against the project's ownership, compatibility and testing requirements and suggest the smallest useful improvement."
 
 policy:
   allow_implicit_invocation: true

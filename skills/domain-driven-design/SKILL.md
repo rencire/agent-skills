@@ -1,6 +1,6 @@
 ---
 name: domain-driven-design
-description: Use when modeling a business domain, naming domain concepts, drawing aggregate or bounded context boundaries, or reviewing whether code structure reflects domain intent. Applies DDD building blocks and strategic design patterns.
+description: Use when modeling a business domain, naming domain concepts, drawing aggregate or bounded context boundaries, or reviewing whether code structure reflects domain intent.
 ---
 
 # Domain-Driven Design
@@ -15,8 +15,8 @@ use `software-architecture`. For system-level style choices, use
 
 - The model is in the code — if the code does not express the domain, the
   model does not exist.
-- Use the Ubiquitous Language in every identifier, test name, and conversation.
-  Divergence between code and domain language is a defect, not a style choice.
+- Use the context's business terms in domain code, examples and tests.
+  Translate external vocabulary where its meaning differs.
 - Start with the Core Domain — the part of the system that is the business's
   competitive advantage — and invest design effort there first.
 - Prefer value objects over entities; prefer small aggregates over large ones.
@@ -35,7 +35,7 @@ breakthroughs reframe the model, or new use cases expose wrong boundaries.
 3. Find the consistency boundaries — what invariants must hold within a single
    transaction? That is your aggregate boundary.
 4. Identify the aggregate root — the single entry point that enforces invariants.
-5. Define repository interfaces (one per aggregate root) in the domain layer.
+5. Decide how the use case loads and saves state. Introduce a repository when it hides meaningful persistence details.
 6. Map bounded contexts and choose integration patterns at each boundary.
 7. Identify the Core Domain and ensure it is receiving proportionate investment.
 
@@ -57,10 +57,15 @@ concept, or a use case no longer fits the current boundaries.
 **Aggregates**
 - Draw the boundary at the consistency requirement, not the data relationship
 - External objects reference the root only, never internal members
-- Keep small — one to three entities is often right
+- Keep together the state needed to protect an invariant. Check load cost and
+  write contention before expanding the boundary.
 - Reference other aggregates by identity (ID), not by object reference
-- One transaction, one aggregate — if a use case needs two aggregates, reconsider
-  the boundary or accept eventual consistency
+- Prefer updating one aggregate per transaction. When two roots must change
+  atomically in the same store, a local transaction with appropriate isolation
+  may be simpler. Frequent coordination warrants reviewing the boundaries.
+- For example, prevent overselling by checking and reserving stock atomically.
+  Test two buyers competing for the last unit. A sales report can lag if the
+  business accepts that delay; define how it catches up after a missed update.
 
 **Domain Services**
 - No state; operates on domain objects
@@ -68,9 +73,11 @@ concept, or a use case no longer fits the current boundaries.
 - Use sparingly — most logic belongs on entities or value objects
 
 **Repositories**
-- One per aggregate root, no more
-- Returns fully reconstituted aggregates, not raw data
-- Interface in the domain layer; implementation in infrastructure
+- When using repositories for writes, organize them around aggregate roots.
+  Load enough state to enforce the operation's invariants.
+- A read model can query a projection directly for a report or list.
+  Keep rules that authorize state changes in the write path.
+- Define interfaces where callers need them; keep storage details in infrastructure.
 
 ## Layered Architecture Checklist
 
@@ -92,7 +99,7 @@ concept, or a use case no longer fits the current boundaries.
 - Upstream you do not control + model you want to protect → **Anticorruption Layer**
 - Two teams sharing a small stable model subset → **Shared Kernel**
 - Downstream with negotiating power → **Customer/Supplier**
-- Upstream you cannot influence → **Conformist** (adopt their model)
+- Upstream model fits local needs and translation adds little → **Conformist**
 - Many consumers of a stable API → **Open Host Service / Published Language**
 
 **Core Domain**
@@ -107,7 +114,7 @@ concept, or a use case no longer fits the current boundaries.
 - Entities have no meaningful identity beyond their database key
 - Aggregates are large and routinely loaded in full to change one thing
 - Business rules are scattered across application services, not on domain objects
-- Cross-context calls bypass translation (no anticorruption layer)
+- Upstream concepts leak into local rules with a different meaning
 - A "service" class contains all the business logic and entities have only getters
 - Terms like `Manager`, `Handler`, or `Processor` appear without domain meaning
 - Invariants are enforced in multiple places instead of inside one aggregate
